@@ -61,7 +61,7 @@ jobs:
             jar="${jars[0]}"
             echo "Artifact: $jar ($(du -h "$jar" | cut -f1))"
 
-            unzip -l "$jar" | tee ci-listing.txt
+            jar tf "$jar" | tee ci-listing.txt
             natives=$(grep 'natives/' ci-listing.txt || true)
             if [ -z "$natives" ]; then
               echo "Jar contains no natives/, native build did not run" >&2
