@@ -156,8 +156,8 @@ jobs:
             exit 1
           fi
           echo "$natives"
-          echo "$natives" | grep -q 'natives/linux-arm64/' || { echo "missing linux-arm64 native" >&2; exit 1; }
-          echo "$natives" | grep -q 'natives/android-arm64/' || { echo "missing android-arm64 native" >&2; exit 1; }
+          grep -q 'natives/linux-arm64/' <<< "$natives" || { echo "missing linux-arm64 native" >&2; exit 1; }
+          grep -q 'natives/android-arm64/' <<< "$natives" || { echo "missing android-arm64 native" >&2; exit 1; }
 
       - name: Upload build output
         uses: actions/upload-artifact@v4
