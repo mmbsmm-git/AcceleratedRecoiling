@@ -55,8 +55,9 @@ jobs:
           echo "Artifact: $jar ($(du -h "$jar" | cut -f1))"
           natives=$(unzip -l "$jar" | grep 'natives/' || true)
           echo "$natives"
+          # Here-string, not a pipe: "grep -q" on a live pipe SIGPIPEs echo under pipefail.
           for platform in windows-x64 linux-x64 macos-x64 macos-arm64 linux-arm64 android-arm64; do
-            echo "$natives" | grep -q "natives/$platform/" || { echo "missing natives/$platform/" >&2; exit 1; }
+            grep -q "natives/$platform/" <<< "$natives" || { echo "missing natives/$platform/" >&2; exit 1; }
           done
           echo "All 6 native platforms present"
 
