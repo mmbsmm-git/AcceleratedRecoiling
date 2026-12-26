@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   arm64-natives:
@@ -39,7 +40,7 @@ jobs:
         run: |
           set +e
           set -o pipefail
-          cmd //c "gradlew.bat clean remapJar -Par.prebuiltNatives=arm64-natives -Porg.gradle.jvmargs=-Xmx4G --no-daemon --stacktrace" 2>&1 | tee /tmp/ar-build.log
+          cmd //c "gradlew.bat clean remapJar -Par.prebuiltNatives=arm64-natives -Porg.gradle.jvmargs=-Xmx4G --no-daemon --stacktrace" 2>&1 | tee ci-build.log
           status=$?
           echo "gradle exit status: $status"
           exit "$status"
@@ -47,24 +48,28 @@ jobs:
       - name: Verify natives in jar
         shell: bash
         run: |
-          set -euo pipefail
+          set +e
+          {
+            set -euo pipefail
 
-          shopt -s nullglob
-          jars=(build/libs/*.jar)
-          if [ ${#jars[@]} -eq 0 ]; then
-            echo "No jar produced" >&2
-            exit 1
-          fi
-          jar="${jars[0]}"
-          echo "Artifact: $jar ($(du -h "$jar" | cut -f1))"
+            shopt -s nullglob
+            jars=(build/libs/*.jar)
+            if [ ${#jars[@]} -eq 0 ]; then
+              echo "No jar produced" >&2
+              exit 1
+            fi
+            jar="${jars[0]}"
+            echo "Artifact: $jar ($(du -h "$jar" | cut -f1))"
 
-          listing=$(unzip -l "$jar")
-          natives=$(echo "$listing" | grep 'natives/' || true)
-          if [ -z "$natives" ]; then
-            echo "Jar contains no natives/, native build did not run" >&2
-            exit 1
-          fi
-          echo "$natives"
+            unzip -l "$jar" | tee ci-listing.txt
+            natives=$(grep 'natives/' ci-listing.txt || true)
+            if [ -z "$natives" ]; then
+              echo "Jar contains no natives/, native build did not run" >&2
+              exit 1
+            fi
+            echo "$natives"
+          } 2>&1 | tee ci-verify.log
+          exit ${PIPESTATUS[0]}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -89,3 +94,30 @@ jobs:
           git add output/
           git commit -m "Build 1.21.1 Fabric with ARM64 natives [skip ci]" || echo "No change"
           git push -f origin jar-output
+
+      - name: Publish CI logs to issue
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const ws = process.env.GITHUB_WORKSPACE;
+            const files = ['ci-build.log', 'ci-verify.log', 'ci-listing.txt'];
+            let body = `CI failure diagnostics: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}\nCommit: ${context.sha}\n`;
+            for (const f of files) {
+              const p = path.join(ws, f);
+              if (fs.existsSync(p)) {
+                let c = fs.readFileSync(p, 'utf8');
+                if (c.length > 15000) c = '...(truncated head)...\n' + c.slice(-15000);
+                body += `\n## ${f}\n\`\`\`\n${c}\n\`\`\`\n`;
+              }
+            }
+            if (body.length > 60000) body = body.slice(0, 60000);
+            const issue = await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `CI diagnostics run ${context.runId} (${context.sha.slice(0, 7)})`,
+              body
+            });
+            console.log('Created issue #' + issue.data.number);
