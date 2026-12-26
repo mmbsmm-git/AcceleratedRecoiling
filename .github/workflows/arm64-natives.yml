@@ -1,0 +1,33 @@
+name: ARM64 natives
+
+on:
+  push:
+    branches: [latest]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install zig
+        run: |
+          python3 -m pip install --quiet ziglang==0.17.1
+          echo "ZIG=$(python3 -c 'import ziglang,os;print(os.path.join(os.path.dirname(ziglang.__file__),"zig"))')" >> "$GITHUB_ENV"
+
+      - name: Cross-compile ARM64 natives
+        run: bash native/build-arm64-natives.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arm64-natives
+          path: build/arm64-natives/natives
+          if-no-files-found: error

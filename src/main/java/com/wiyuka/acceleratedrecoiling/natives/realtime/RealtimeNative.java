@@ -70,7 +70,7 @@ public final class RealtimeNative {
         } else if (osName.contains("mac")) {
             os = "macos";
         } else if (osName.contains("linux")) {
-            os = "linux";
+            os = isAndroid() ? "android" : "linux";
         } else {
             throw new UnsupportedOperationException("Unsupported native platform");
         }
@@ -80,6 +80,23 @@ public final class RealtimeNative {
             default -> throw new UnsupportedOperationException("Unsupported native platform");
         };
         return "/natives/" + os + "-" + arch + "/";
+    }
+
+    private static boolean isAndroid() {
+        if (System.getenv("ANDROID_ROOT") != null || System.getenv("ANDROID_DATA") != null) {
+            return true;
+        }
+        String vendor = System.getProperty("java.vendor", "").toLowerCase(Locale.ROOT);
+        String vm = System.getProperty("java.vm.name", "").toLowerCase(Locale.ROOT);
+        if (vendor.contains("android") || vm.contains("dalvik") || vm.equals("art")) {
+            return true;
+        }
+        try {
+            Class.forName("android.os.Build");
+            return true;
+        } catch (ClassNotFoundException | LinkageError ignored) {
+            return false;
+        }
     }
 
     private static native int version();

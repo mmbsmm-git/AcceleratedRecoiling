@@ -11,8 +11,20 @@
 
 ## 使用
 
-模组工程的 Gradle 会下载指定 Release 中的 `cpptoolchain.zip`，使用包内编译环境编译项目的 `native/realtime` 源码。包内也附带发布时的 C++ 源码。
+模组工程的 Gradle 会下载指定 Release 中的 `cpptoolchain.zip`，解压后编译包内源码。
 
 Windows 构建默认生成 Windows x64、Linux x64、macOS x64 和 macOS ARM64 的动态库。Linux、macOS 本机构建使用已安装的 CMake 和 C++20 编译器，仅生成本机平台的库。
 
 本地测试尚未上传的包时，使用 `-PcppToolchainArchive=<zip 的绝对路径>`。修改 C++ 后，先在模组工程运行 `packageCppToolchain` 重新打包，再编译新包。
+
+## ARM64 (Linux / Android)
+
+工具链包内的 CMake 脚本只覆盖 Windows x64、Linux x64、macOS x64 / ARM64。ARM64 库由 `native/build-arm64-natives.sh` 用 zig 的 C++ 驱动交叉编译：
+
+```sh
+JNI_HEADERS="$JAVA_HOME/include" ZIG=zig bash native/build-arm64-natives.sh
+```
+
+产物在 `build/arm64-natives/natives/` 下，分别是 `linux-arm64/`（`aarch64-linux-gnu`）与 `android-arm64/`（`aarch64-linux-musl`，完全静态、无 `NEEDED`，可被 bionic 的 linker 直接 dlopen）。Android 上的 `RealtimeNative` 会识别 `ANDROID_ROOT`/`ANDROID_DATA`/Dalvik/ART 并加载 `natives/android-arm64/`；普通 Linux ARM64 加载 `natives/linux-arm64/`。
+
+打进模组 JAR：`gradlew remapJar -Par.prebuiltNatives=build/arm64-natives/natives`。发布工作流会自动调用 arm64-natives 工作流并把产物一起打进 JAR。ARM64 目前走 scalar kernel（无 NEON 后端），行为与原版一致但不含 SIMD 加速。

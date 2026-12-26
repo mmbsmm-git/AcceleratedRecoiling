@@ -96,10 +96,16 @@ tasks.register('testRealtimeKernel', Exec) {
     commandLine nativeBuildRoot.get().file("${hostPlatform}/${windows ? 'RealtimeKernelTest.exe' : 'RealtimeKernelTest'}").asFile
 }
 
+def prebuiltNatives = providers.gradleProperty('ar.prebuiltNatives')
 def copyNativeLibraries = tasks.register('copyRealtimeNative', Sync) {
     dependsOn compileTasks.values()
     libraries.each { platform, library ->
         from(library) { into "natives/${platform}" }
+    }
+    // Optional: natives/<platform>/ trees built by an external cross compiler
+    // (see native/build-arm64-natives.sh). Pass -Par.prebuiltNatives=<dir>.
+    if (prebuiltNatives.isPresent()) {
+        from(prebuiltNatives.get()) { into 'natives' }
     }
     into nativeResources
 }

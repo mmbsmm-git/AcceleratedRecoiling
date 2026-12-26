@@ -1,0 +1,82 @@
+name: Build 1.21.1 Fabric
+
+on:
+  push:
+    branches: [port/1.21.1-fabric-arm64]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  arm64-natives:
+    uses: ./.github/workflows/arm64-natives.yml
+
+  build:
+    needs: arm64-natives
+    runs-on: windows-latest
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Download ARM64 natives
+        uses: actions/download-artifact@v4
+        with:
+          name: arm64-natives
+          path: arm64-natives
+
+      - name: Build
+        shell: bash
+        run: |
+          set +e
+          set -o pipefail
+          cmd //c "gradlew.bat clean remapJar -Par.prebuiltNatives=arm64-natives -Porg.gradle.jvmargs=-Xmx4G --no-daemon --stacktrace" 2>&1 | tee /tmp/ar-build.log
+          status=$?
+          echo "gradle exit status: $status"
+          exit "$status"
+
+      - name: Verify natives in jar
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          jars=(build/libs/*.jar)
+          if [ ${#jars[@]} -eq 0 ]; then echo "No jar produced" >&2; exit 1; fi
+          jar="${jars[0]}"
+          echo "Artifact: $jar ($(du -h "$jar" | cut -f1))"
+          natives=$(unzip -l "$jar" | grep 'natives/' || true)
+          echo "$natives"
+          for platform in windows-x64 linux-x64 macos-x64 macos-arm64 linux-arm64 android-arm64; do
+            echo "$natives" | grep -q "natives/$platform/" || { echo "missing natives/$platform/" >&2; exit 1; }
+          done
+          echo "All 6 native platforms present"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: acceleratedrecoiling-1.21.1-fabric
+          path: build/libs/*.jar
+          if-no-files-found: error
+
+      - name: Sync jar to output branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          jar=$(ls build/libs/*.jar | grep -v sources | head -1)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --depth=1 origin jar-output || true
+          git checkout -B jar-output
+          mkdir -p output
+          cp "$jar" output/
+          git add output/*.jar
+          git commit -m "Build 1.21.1 Fabric with ARM64 natives [skip ci]" || echo "No change"
+          git push -f origin jar-output
