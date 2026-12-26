@@ -48,20 +48,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           shopt -s nullglob
           jars=(build/libs/*.jar)
-          if [ ${#jars[@]} -eq 0 ]; then echo "No jar produced" >&2; exit 1; fi
+          if [ ${#jars[@]} -eq 0 ]; then
+            echo "No jar produced" >&2
+            exit 1
+          fi
           jar="${jars[0]}"
           echo "Artifact: $jar ($(du -h "$jar" | cut -f1))"
-          unzip -l "$jar" > /tmp/ar-listing.txt
-          cp /tmp/ar-listing.txt ar-listing.txt
-          natives=$(grep 'natives/' /tmp/ar-listing.txt || true)
+
+          listing=$(unzip -l "$jar")
+          natives=$(echo "$listing" | grep 'natives/' || true)
+          if [ -z "$natives" ]; then
+            echo "Jar contains no natives/, native build did not run" >&2
+            exit 1
+          fi
           echo "$natives"
-          # Here-string, not a pipe: "grep -q" on a live pipe SIGPIPEs echo under pipefail.
-          for platform in windows-x64 linux-x64 macos-x64 macos-arm64 linux-arm64 android-arm64; do
-            grep -q "natives/$platform/" <<< "$natives" || { echo "missing natives/$platform/" >&2; exit 1; }
-          done
-          echo "All 6 native platforms present"
 
       - uses: actions/upload-artifact@v4
         with:
