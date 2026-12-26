@@ -53,7 +53,9 @@ jobs:
           if [ ${#jars[@]} -eq 0 ]; then echo "No jar produced" >&2; exit 1; fi
           jar="${jars[0]}"
           echo "Artifact: $jar ($(du -h "$jar" | cut -f1))"
-          natives=$(unzip -l "$jar" | grep 'natives/' || true)
+          unzip -l "$jar" > /tmp/ar-listing.txt
+          cp /tmp/ar-listing.txt ar-listing.txt
+          natives=$(grep 'natives/' /tmp/ar-listing.txt || true)
           echo "$natives"
           # Here-string, not a pipe: "grep -q" on a live pipe SIGPIPEs echo under pipefail.
           for platform in windows-x64 linux-x64 macos-x64 macos-arm64 linux-arm64 android-arm64; do
@@ -67,17 +69,20 @@ jobs:
           path: build/libs/*.jar
           if-no-files-found: error
 
-      - name: Sync jar to output branch
+      - name: Sync jar and diagnostics to output branch
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
-          jar=$(ls build/libs/*.jar | grep -v sources | head -1)
+          shopt -s nullglob
+          jars=(build/libs/*.jar)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch --depth=1 origin jar-output || true
           git checkout -B jar-output
           mkdir -p output
-          cp "$jar" output/
-          git add output/*.jar
+          for jar in "${jars[@]}"; do cp "$jar" output/; done
+          if [ -f ar-listing.txt ]; then cp ar-listing.txt output/; fi
+          git add output/
           git commit -m "Build 1.21.1 Fabric with ARM64 natives [skip ci]" || echo "No change"
           git push -f origin jar-output
